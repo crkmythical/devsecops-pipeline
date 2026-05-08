@@ -29,27 +29,28 @@
       echo "[SDL DEBUG] SCANNER_TOKEN length=${#SCANNER_TOKEN}"
       [ -z "$GATEWAY_URL" ] && exit 0
       [ -z "$SCANNER_TOKEN" ] && exit 0
-      _sdl_post() {
-        if command -v curl >/dev/null 2>&1; then
-          curl -sfS -X POST "$1" -H "Authorization: Bearer $SCANNER_TOKEN" -H "Content-Type: application/json" -d @"$2" -o /dev/null || true
-        elif command -v wget >/dev/null 2>&1; then
-          wget -q --post-file="$2" --header="Authorization: Bearer $SCANNER_TOKEN" --header="Content-Type: application/json" -O /dev/null "$1" 2>/dev/null || true
-        else
-          echo "[SDL] No curl/wget available, skipping upload for this job"
-          return
-        fi
-      }
       MR_CTX="{\"gitlabInstance\":\"${CI_SERVER_URL}\",\"projectId\":${CI_PROJECT_ID:-0},\"projectPath\":\"${CI_PROJECT_PATH}\",\"mrIid\":${CI_MERGE_REQUEST_IID:-0},\"commitSha\":\"${CI_COMMIT_SHA}\",\"targetBranch\":\"${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-${CI_DEFAULT_BRANCH:-main}}\"}"
       for f in sdl_reports/*_raw.json; do
         [ -f "$f" ] || continue
         [ -s "$f" ] || continue  # skip empty files
         scanner=$(basename "$f" _raw.json)
+        url="${GATEWAY_URL}/v1/events/raw"
         tmp="/tmp/sdl_upload_${scanner}.json"
         # Build payload by file concatenation (no shell variable size limit)
         printf '{"source":"%s","rawFindings":' "$scanner" > "$tmp"
         cat "$f" >> "$tmp"
         printf ',"mrContext":%s}' "$MR_CTX" >> "$tmp"
-        _sdl_post "${GATEWAY_URL}/v1/events/raw" "$tmp"
+        # Upload with verbose error reporting
+        if command -v curl >/dev/null 2>&1; then
+          curl_out=$(curl -sS -w "\n%{http_code}" -X POST "$url" -H "Authorization: Bearer $SCANNER_TOKEN" -H "Content-Type: application/json" -d @"$tmp" 2>&1) || true
+          http_code=$(echo "$curl_out" | tail -1)
+          echo "[SDL] ${scanner} → http_code=$http_code"
+          [ "$http_code" != "200" ] && echo "[SDL DEBUG] response: $(echo "$curl_out" | head -5)"
+        elif command -v wget >/dev/null 2>&1; then
+          wget -q --post-file="$tmp" --header="Authorization: Bearer $SCANNER_TOKEN" --header="Content-Type: application/json" -O /dev/null "$url" 2>/dev/null
+          echo "[SDL] ${scanner} → uploaded via wget"
+        else
+          echo "[SDL] No curl/wget, skipping ${scanner}"
+        fi
         rm -f "$tmp"
-        echo "[SDL] Uploaded ${scanner} → gateway"
       done
