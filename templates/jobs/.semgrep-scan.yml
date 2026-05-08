@@ -3,6 +3,7 @@ semgrep-sast-scan:
   image: semgrep/semgrep:1.162.0
   script:
     - git clone --depth 1 ${SDL_REPO} /tmp/sdl-rules 2>/dev/null || true
-    - semgrep scan --quiet --json --config /tmp/sdl-rules/templates/rules/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json 2>/dev/null || true
+    - cp /tmp/sdl-rules/templates/rules/sdl-rules.yml /tmp/sdl-rules.yml 2>/dev/null || true
+    - semgrep scan --quiet --json --config /tmp/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json 2>/dev/null || true
     - "[ -s sdl_reports/semgrep_raw.json ] || echo '{\"results\":[]}' > sdl_reports/semgrep_raw.json"
   timeout: 30 minutes
