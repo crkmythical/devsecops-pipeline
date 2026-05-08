@@ -1,0 +1,14 @@
+{
+  "name": "devsecops-pipeline",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "fast-check": "^4.7.0",
+    "yaml": "^2.8.3"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,50 @@
+.sdl-scan-base:
+  stage: test
+  needs: []
+  allow_failure: true
+  variables:
+    SDL_VERSION: main
+    SDL_PROJECT: "sdl/devsecops-pipeline"
+    SDL_GITLAB_HOST: "$CI_SERVER_HOST"
+    SDL_REPO: "https://gitlab-ci-token:${CI_JOB_TOKEN}@${SDL_GITLAB_HOST}/${SDL_PROJECT}.git"
+    GATEWAY_URL: "$GATEWAY_URL"
+    SCANNER_TOKEN: "$SCANNER_TOKEN"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"'
+  artifacts:
+    paths: [sdl_reports/]
+    expire_in: 1 day
+  before_script:
+    - mkdir -p sdl_reports
+  after_script:
+    - |
+      # Upload raw findings to gateway immediately after scan completes
+      [ -z "$GATEWAY_URL" ] && exit 0
+      [ -z "$SCANNER_TOKEN" ] && exit 0
+      _sdl_post() {
+        if command -v curl >/dev/null 2>&1; then
+          curl -sfS -X POST "$1" -H "Authorization: Bearer $SCANNER_TOKEN" -H "Content-Type: application/json" -d @"$2" -o /dev/null || true
+        elif command -v wget >/dev/null 2>&1; then
+          wget -q --post-file="$2" --header="Authorization: Bearer $SCANNER_TOKEN" --header="Content-Type: application/json" -O /dev/null "$1" 2>/dev/null || true
+        else
+          echo "[SDL] No curl/wget available, skipping upload for this job"
+          return
+        fi
+      }
+      MR_CTX="{\"gitlabInstance\":\"${CI_SERVER_URL}\",\"projectId\":${CI_PROJECT_ID:-0},\"projectPath\":\"${CI_PROJECT_PATH}\",\"mrIid\":${CI_MERGE_REQUEST_IID:-0},\"commitSha\":\"${CI_COMMIT_SHA}\",\"targetBranch\":\"${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-${CI_DEFAULT_BRANCH:-main}}\"}"
+      for f in sdl_reports/*_raw.json; do
+        [ -f "$f" ] || continue
+        [ -s "$f" ] || continue  # skip empty files
+        scanner=$(basename "$f" _raw.json)
+        tmp="/tmp/sdl_upload_${scanner}.json"
+        # Build payload by file concatenation (no shell variable size limit)
+        printf '{"source":"%s","rawFindings":' "$scanner" > "$tmp"
+        cat "$f" >> "$tmp"
+        printf ',"mrContext":%s}' "$MR_CTX" >> "$tmp"
+        _sdl_post "${GATEWAY_URL}/v1/events/raw" "$tmp"
+        rm -f "$tmp"
+        echo "[SDL] Uploaded ${scanner} → gateway"
+      done

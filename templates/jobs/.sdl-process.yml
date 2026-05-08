@@ -1,0 +1,26 @@
+sdl-process:
+  extends: .sdl-scan-base
+  image: oven/bun:alpine
+  needs:
+    - job: semgrep-sast-scan
+      artifacts: true
+      optional: true
+    - job: stride-ai-scan
+      artifacts: true
+      optional: true
+    - job: gitleaks-secret-scan
+      artifacts: true
+      optional: true
+  before_script:
+    - apk add --no-cache git
+    - git clone --depth 1 --branch ${SDL_VERSION:-main} ${SDL_REPO} /tmp/sdl
+    - mkdir -p sdl_reports
+  script:
+    - bun run /tmp/sdl/scripts/sdl_scan.ts --report-only --input-dir sdl_reports/
+  after_script: []  # Override: sdl-process does not upload (scanner jobs already did)
+  artifacts:
+    paths:
+      - sdl_reports/report.html
+      - sdl_reports/*_report.html
+    expire_in: 30 days
+  timeout: 5 minutes

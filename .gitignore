@@ -1,0 +1,7 @@
+node_modules/
+sdl_reports/
+.DS_Store
+*.lock
+.hypothesis/
+.pytest_cache/
+__pycache__/

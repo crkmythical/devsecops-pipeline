@@ -1,0 +1,12 @@
+gitleaks-secret-scan:
+  extends: .sdl-scan-base
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  before_script:
+    - mkdir -p sdl_reports
+  script:
+    - >-
+      gitleaks detect --source . --report-format json
+      --report-path sdl_reports/gitleaks_raw.json --no-git --exit-code 0 || true
+  timeout: 10 minutes

@@ -1,0 +1,3 @@
+# 兼容旧路径 — 自动转发到新统一模板（过渡期，勿删）
+include:
+  - local: 'templates/sdl-gitlab-ci.yml'

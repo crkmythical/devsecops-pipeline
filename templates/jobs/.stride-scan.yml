@@ -1,0 +1,31 @@
+stride-ai-scan:
+  extends: .sdl-scan-base
+  image: 891612544307.dkr.ecr.ap-northeast-1.amazonaws.com/docker-hub/semgrep/semgrep:1.144.0
+  variables:
+    STRIDE_SCANNER_URL: $STRIDE_SCANNER_URL
+    STRIDE_TRIGGER_TOKEN: $STRIDE_TRIGGER_TOKEN
+    STRIDE_TIMEOUT: "540"
+    STRIDE_POLL_INTERVAL: "10"
+  script:
+    - |
+      JOB_ID=$(curl -fsS -X POST "${STRIDE_SCANNER_URL}/v1/jobs" \
+        -H "Authorization: Bearer ${STRIDE_TRIGGER_TOKEN}" \
+        -H "Content-Type: application/json" \
+        -d "{\"project_id\":${CI_PROJECT_ID},\"mr_iid\":${CI_MERGE_REQUEST_IID:-0},\"project_path\":\"${CI_PROJECT_PATH}\",\"repo_name\":\"${CI_PROJECT_NAME}\",\"source_sha\":\"${CI_COMMIT_SHA}\",\"target_sha\":\"${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-$CI_COMMIT_SHA}\"}" \
+        | python3 -c "import sys,json;print(json.load(sys.stdin).get('job_id',''))" || echo "")
+      [ -z "$JOB_ID" ] && echo '{"results":[]}' > sdl_reports/stride_raw.json && exit 0
+      echo "[SDL] stride job_id: $JOB_ID"
+      DEADLINE=$(($(date +%s) + STRIDE_TIMEOUT))
+      while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+        STATUS=$(curl -fsS "${STRIDE_SCANNER_URL}/v1/jobs/${JOB_ID}" 2>/dev/null \
+          | python3 -c "import sys,json;print(json.load(sys.stdin).get('status',''))" 2>/dev/null || echo "")
+        case "$STATUS" in succeeded|failed|timeout|canceled) break ;; esac
+        sleep "$STRIDE_POLL_INTERVAL"
+      done
+      curl -fsS "${STRIDE_SCANNER_URL}/v1/jobs/${JOB_ID}/artifacts/report.json" \
+        -o sdl_reports/stride_raw.json 2>/dev/null \
+        || echo '{"results":[]}' > sdl_reports/stride_raw.json
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  resource_group: stride-audit-$CI_PROJECT_ID
+  timeout: 10 minutes

@@ -1,0 +1,17 @@
+# SDL Security Scan Pipeline — 唯一入口模板
+# 业务仓库接入: include: project: "sdl/devsecops-pipeline" file: "templates/sdl-gitlab-ci.yml"
+# 研发无感：stages 自动合并，业务仓库无需声明 test stage
+
+stages:
+  - .pre
+  - build
+  - test
+  - deploy
+  - .post
+
+include:
+  - local: 'templates/jobs/.sdl-common.yml'
+  - local: 'templates/jobs/.semgrep-scan.yml'
+  - local: 'templates/jobs/.stride-scan.yml'
+  - local: 'templates/jobs/.gitleaks-scan.yml'
+  - local: 'templates/jobs/.sdl-process.yml'
