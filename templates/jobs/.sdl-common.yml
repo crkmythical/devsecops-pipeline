@@ -25,6 +25,8 @@
   after_script:
     - |
       # Upload raw findings to gateway immediately after scan completes
+      echo "[SDL DEBUG] GATEWAY_URL=[$GATEWAY_URL]"
+      echo "[SDL DEBUG] SCANNER_TOKEN length=${#SCANNER_TOKEN}"
       [ -z "$GATEWAY_URL" ] && exit 0
       [ -z "$SCANNER_TOKEN" ] && exit 0
       _sdl_post() {
