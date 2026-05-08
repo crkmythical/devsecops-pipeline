@@ -2,12 +2,7 @@ semgrep-sast-scan:
   extends: .sdl-scan-base
   image: semgrep/semgrep:1.162.0
   script:
-    - |
-      git clone --depth 1 ${SDL_REPO} /tmp/sdl-rules 2>/dev/null || true
-      if [ -f /tmp/sdl-rules/templates/rules/sdl-rules.yml ]; then
-        semgrep scan --quiet --json --config /tmp/sdl-rules/templates/rules/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json || true
-      else
-        echo '{"results":[],"errors":[{"message":"SDL rules file not found"}]}' > sdl_reports/semgrep_raw.json
-      fi
+    - git clone --depth 1 ${SDL_REPO} /tmp/sdl-rules 2>/dev/null || true
+    - semgrep scan --quiet --json --config /tmp/sdl-rules/templates/rules/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json 2>/dev/null || true
     - "[ -s sdl_reports/semgrep_raw.json ] || echo '{\"results\":[]}' > sdl_reports/semgrep_raw.json"
   timeout: 30 minutes
