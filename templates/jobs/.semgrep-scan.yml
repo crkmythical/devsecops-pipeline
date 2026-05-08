@@ -1,6 +1,7 @@
 semgrep-sast-scan:
   extends: .sdl-scan-base
-  image: 891612544307.dkr.ecr.ap-northeast-1.amazonaws.com/docker-hub/semgrep/semgrep:1.144.0
+  # image: 891612544307.dkr.ecr.ap-northeast-1.amazonaws.com/docker-hub/semgrep/semgrep:1.144.0
+  image: semgrep/semgrep:1.162.0
   variables:
     SEMGREP_APP_TOKEN: $SEMGREP_APP_TOKEN
   script:

@@ -4,7 +4,7 @@
   allow_failure: true
   variables:
     SDL_VERSION: main
-    SDL_PROJECT: "sdl/devsecops-pipeline"
+    SDL_PROJECT: "devsecops1410819/devsecops-pipeline"
     SDL_GITLAB_HOST: "$CI_SERVER_HOST"
     SDL_REPO: "https://gitlab-ci-token:${CI_JOB_TOKEN}@${SDL_GITLAB_HOST}/${SDL_PROJECT}.git"
     GATEWAY_URL: "$GATEWAY_URL"
@@ -17,6 +17,9 @@
   artifacts:
     paths: [sdl_reports/]
     expire_in: 1 day
+
+  tags:
+    - devsecops-runner
   before_script:
     - mkdir -p sdl_reports
   after_script:
