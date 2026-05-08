@@ -6,7 +6,7 @@ SDL 应用安全扫描 GitLab CI 共享模板。业务仓库一行 `include` 接
 
 ```yaml
 include:
-  - project: "sdl/devsecops-pipeline"
+  - project: "devsecops1410819/devsecops-pipeline"
     ref: main
     file: "templates/sdl-gitlab-ci.yml"
 ```
