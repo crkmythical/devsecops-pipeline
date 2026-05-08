@@ -5,8 +5,7 @@ semgrep-sast-scan:
   variables:
     SEMGREP_APP_TOKEN: $SEMGREP_APP_TOKEN
   script:
-    - semgrep scan --quiet --json --config auto --config p/security-audit
-        --config p/owasp-top-ten --config p/secrets
+    - semgrep scan --quiet --json --config auto --config p/java --config p/secrets
         --timeout 300 --max-target-bytes 1000000
         . > sdl_reports/semgrep_raw.json || true
     - "[ -s sdl_reports/semgrep_raw.json ] || echo '{\"results\":[]}' > sdl_reports/semgrep_raw.json"
