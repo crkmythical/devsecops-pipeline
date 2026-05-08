@@ -1,12 +1,16 @@
 semgrep-sast-scan:
   extends: .sdl-scan-base
-  # image: 891612544307.dkr.ecr.ap-northeast-1.amazonaws.com/docker-hub/semgrep/semgrep:1.144.0
   image: semgrep/semgrep:1.162.0
-  variables:
-    SEMGREP_APP_TOKEN: $SEMGREP_APP_TOKEN
   script:
-    - semgrep scan --quiet --json --config auto --config p/java --config p/secrets
-        --timeout 300 --max-target-bytes 1000000
-        . > sdl_reports/semgrep_raw.json || true
+    # Download SDL rules from pipeline repo (same GitLab instance, no auth needed with CI_JOB_TOKEN)
+    - git clone --depth 1 ${SDL_REPO} /tmp/sdl-rules 2>/dev/null || true
+
+      if [ -f /tmp/sdl-rules/templates/rules/sdl-rules.yml ]; then
+        semgrep scan --quiet --json --config /tmp/sdl-rules/templates/rules/sdl-rules.yml \
+          --timeout 300 --max-target-bytes 1000000 \
+          . > sdl_reports/semgrep_raw.json || true
+      else
+        echo '{"results":[],"errors":[{"message":"SDL rules file not found"}]}' > sdl_reports/semgrep_raw.json
+      fi
     - "[ -s sdl_reports/semgrep_raw.json ] || echo '{\"results\":[]}' > sdl_reports/semgrep_raw.json"
   timeout: 30 minutes

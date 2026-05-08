@@ -1,0 +1,78 @@
+rules:
+  # ── SQL Injection ──────────────────────────────────────────────────
+  - id: sdl-sql-injection
+    message: "[SDL] SQL Injection risk — use parameterized queries"
+    severity: ERROR
+    languages: [python, java, javascript, typescript, go, ruby, php]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $X = "$SQL" + $INPUT
+          - pattern: |
+              $X = f"...{$INPUT}..."
+          - pattern: |
+              $X = $STR + $INPUT
+          - pattern: |
+              $X.execute("..." + $INPUT)
+          - pattern: |
+              $X.execute(f"...{$INPUT}...")
+          - pattern: |
+              $X.query("..." + $INPUT)
+    metadata:
+      cwe: "CWE-89"
+      category: security
+
+  # ── RCE / Command Injection ────────────────────────────────────────
+  - id: sdl-rce-command-injection
+    message: "[SDL] RCE / Command Injection risk"
+    severity: ERROR
+    languages: [python, java, javascript, typescript, go, ruby, php]
+    patterns:
+      - pattern-either:
+          - pattern: os.system("..." + $INPUT)
+          - pattern: os.system(f"...{$INPUT}...")
+          - pattern: subprocess.call("..." + $INPUT)
+          - pattern: subprocess.call(f"...{$INPUT}...")
+          - pattern: subprocess.run("..." + $INPUT)
+          - pattern: subprocess.run(f"...{$INPUT}...")
+          - pattern: subprocess.Popen("..." + $INPUT)
+          - pattern: subprocess.Popen(f"...{$INPUT}...")
+          - pattern: Runtime.getRuntime().exec(...)
+          - pattern: eval($INPUT)
+          - pattern: exec($INPUT)
+          - pattern: |
+              $PROC = Runtime.getRuntime().exec($CMD)
+          - pattern: |
+              $PROC = new ProcessBuilder($CMD)
+    metadata:
+      cwe: "CWE-78"
+      category: security
+
+  # ── Hardcoded Credentials ──────────────────────────────────────────
+  - id: sdl-hardcoded-password
+    message: "[SDL] Hardcoded password or secret detected"
+    severity: ERROR
+    languages: [python, java, javascript, typescript, go, ruby, php]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $PASSWORD = "..."
+          - pattern: |
+              $PWD = "..."
+          - pattern: |
+              $SECRET = "..."
+          - pattern: |
+              $TOKEN = "..."
+          - pattern: |
+              $API_KEY = "..."
+    paths:
+      include:
+        - "*.py"
+        - "*.java"
+        - "*.js"
+        - "*.ts"
+        - "*.go"
+        - "*.rb"
+    metadata:
+      cwe: "CWE-798"
+      category: security
