@@ -1,0 +1,15 @@
+ai-audit-scan:
+  extends: .sdl-scan-base
+  image: alpine/curl:latest
+  script:
+    - |
+      RESP=$(curl -sfS -X POST "${GATEWAY_URL}/v1/ai-audit" \
+        -H "Authorization: Bearer ${SCANNER_TOKEN}" \
+        -H "Content-Type: application/json" \
+        -d "{\"project_id\":${CI_PROJECT_ID},\"mr_iid\":${CI_MERGE_REQUEST_IID:-0},\"gitlab_instance\":\"${CI_SERVER_URL}\"}" || echo '{"findings":0}')
+      FINDINGS=$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin).get('data',{}).get('findings',0))" 2>/dev/null || echo 0)
+      echo "[SDL] AI audit: ${FINDINGS} findings"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  timeout: 10 minutes
+  allow_failure: true

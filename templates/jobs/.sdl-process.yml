@@ -5,7 +5,7 @@ sdl-process:
     - job: semgrep-sast-scan
       artifacts: true
       optional: true
-    - job: stride-ai-scan
+    - job: ai-audit-scan
       artifacts: true
       optional: true
     - job: gitleaks-secret-scan

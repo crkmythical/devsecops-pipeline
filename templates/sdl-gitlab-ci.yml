@@ -12,6 +12,6 @@ stages:
 include:
   - local: 'templates/jobs/.sdl-common.yml'
   - local: 'templates/jobs/.semgrep-scan.yml'
-  # - local: 'templates/jobs/.stride-scan.yml'
+  - local: 'templates/jobs/.ai-audit-scan.yml'
   # - local: 'templates/jobs/.gitleaks-scan.yml'
   - local: 'templates/jobs/.sdl-process.yml'
