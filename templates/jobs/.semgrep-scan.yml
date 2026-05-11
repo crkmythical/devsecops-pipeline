@@ -4,6 +4,18 @@ semgrep-sast-scan:
   script:
     - git clone --depth 1 ${SDL_REPO} /tmp/sdl-rules 2>/dev/null || true
     - cp /tmp/sdl-rules/templates/rules/sdl-rules.yml /tmp/sdl-rules.yml 2>/dev/null || true
-    - semgrep scan --quiet --json --config /tmp/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json 2>/dev/null || true
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        echo "[SDL] MR event — diff scan"
+        DIFF_FILES=$(git diff --name-only --diff-filter=ACMR origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME...HEAD 2>/dev/null | grep -E '\.(java|py|ts|js|go|rb|php|sol)$' || true)
+        if [ -n "$DIFF_FILES" ]; then
+          echo "$DIFF_FILES" | xargs semgrep scan --quiet --json --config /tmp/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 > sdl_reports/semgrep_raw.json 2>/dev/null || true
+        else
+          echo '{"results":[]}' > sdl_reports/semgrep_raw.json
+        fi
+      else
+        echo "[SDL] Tag/branch/schedule — full scan"
+        semgrep scan --quiet --json --config /tmp/sdl-rules.yml --timeout 300 --max-target-bytes 1000000 . > sdl_reports/semgrep_raw.json 2>/dev/null || true
+      fi
     - "[ -s sdl_reports/semgrep_raw.json ] || echo '{\"results\":[]}' > sdl_reports/semgrep_raw.json"
   timeout: 30 minutes
