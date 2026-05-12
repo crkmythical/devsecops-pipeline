@@ -18,6 +18,10 @@ rules:
               $X.execute(f"...{$INPUT}...")
           - pattern: |
               $X.query("..." + $INPUT)
+          - pattern: |
+              $X.executeQuery("..." + $INPUT)
+          - pattern: |
+              $X.executeUpdate("..." + $INPUT)
     metadata:
       cwe: "CWE-89"
       category: security
