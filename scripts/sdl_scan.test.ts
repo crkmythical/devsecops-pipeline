@@ -186,3 +186,23 @@ describe("generateScannerReport", () => {
     expect(html.length).toBeLessThan(longSnippet.length + 2000)
   })
 })
+
+
+// ── Empty result detection ──────────────────────────────────────────
+
+describe('Empty result detection', () => {
+  test('generateReport with empty scannerResults produces valid HTML', () => {
+    const ctx: MRContext = {
+      gitlabInstance: 'https://gitlab.com',
+      projectId: 1,
+      projectPath: 'test/repo',
+      mrIid: 0,
+      commitSha: 'abc1234',
+      targetBranch: 'main',
+    }
+    const html = generateReport([], ctx)
+    expect(html).toContain('<!DOCTYPE html>')
+    expect(html).toContain('No scanner results found')
+    expect(html).toContain('test/repo')
+  })
+})

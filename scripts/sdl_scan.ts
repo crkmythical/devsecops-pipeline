@@ -199,7 +199,21 @@ async function main() {
   const scannerResults: { name: string; count: number }[] = []
   const uploads: Promise<void>[] = []
 
+  // Collect all raw JSON files first to detect empty results
+  const rawFiles: string[] = []
   for await (const file of new Bun.Glob(`${inputDir}/*_raw.json`).scan()) {
+    rawFiles.push(file)
+  }
+
+  if (rawFiles.length === 0) {
+    console.error("[SDL WARNING] No scanner results found in sdl_reports/. Check scanner job logs for failures (image pull, network, timeout).")
+    const html = generateReport([], ctx)
+    await Bun.write(`${inputDir}/report.html`, html)
+    console.log(`[SDL] Report: ${inputDir}/report.html (0 scanners — empty)`)
+    return
+  }
+
+  for (const file of rawFiles) {
     const scanner = extractScannerName(file)
     try {
       const raw = await Bun.file(file).json()

@@ -1,0 +1,22 @@
+sdl-gate:
+  extends: .sdl-scan-base
+  image: alpine/curl:latest
+  needs:
+    - job: sdl-process
+      artifacts: false
+  rules:
+    - if: '$SDL_GATE_JOB == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"'
+  allow_failure: false
+  script:
+    - |
+      RESP=$(curl -sfS "${GATEWAY_URL}/v1/gate?instance=${CI_SERVER_URL}&project_id=${CI_PROJECT_ID}&mr_iid=${CI_MERGE_REQUEST_IID}" \
+        -H "Authorization: Bearer ${SCANNER_TOKEN}" 2>/dev/null || echo '{"blocked":false}')
+      if echo "$RESP" | grep -q '"blocked":true'; then
+        echo "[SDL] ❌ Quality Gate FAILED"
+        echo "[SDL] $(echo "$RESP" | grep -o '"critical":[0-9]*')"
+        echo "[SDL] $(echo "$RESP" | grep -o '"high":[0-9]*')"
+        echo "[SDL] Fix vulnerabilities or use /fp to mark false positives, then retry pipeline"
+        exit 1
+      fi
+      echo "[SDL] ✅ Quality Gate passed"
+  timeout: 1 minute

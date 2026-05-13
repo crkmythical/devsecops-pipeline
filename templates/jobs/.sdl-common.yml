@@ -9,6 +9,9 @@
     SDL_REPO: "https://gitlab-ci-token:${CI_JOB_TOKEN}@${SDL_GITLAB_HOST}/${SDL_PROJECT}.git"
     GATEWAY_URL: "$GATEWAY_URL"
     SCANNER_TOKEN: "$SCANNER_TOKEN"
+    SDL_RUNNER_TAG: devsecops-runner
+    SEMGREP_VERSION: "1.162.0"
+    SDL_GATE_JOB: "false"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_TAG == null'
@@ -20,7 +23,7 @@
     expire_in: 1 day
 
   tags:
-    - devsecops-runner
+    - $SDL_RUNNER_TAG
   before_script:
     - mkdir -p sdl_reports
   after_script:
@@ -35,6 +38,7 @@
         [ -f "$f" ] || continue
         [ -s "$f" ] || continue  # skip empty files
         scanner=$(basename "$f" _raw.json)
+        scanner=$(echo "$scanner" | tr -cd 'a-zA-Z0-9_-')
         url="${GATEWAY_URL}/v1/events/raw"
         tmp="/tmp/sdl_upload_${scanner}.json"
         # Build payload by file concatenation (no shell variable size limit)
