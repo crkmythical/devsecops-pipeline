@@ -5,7 +5,7 @@ sdl-gate:
     - job: sdl-process
       artifacts: false
   rules:
-    - if: '$SDL_GATE_JOB == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$SDL_SECURITY_GATE == "pipeline" && $CI_PIPELINE_SOURCE == "merge_request_event"'
   allow_failure: false
   script:
     - |
