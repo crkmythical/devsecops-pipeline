@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- semgrep --test 夹具：sdl-sqli-mybatis-xml-interpolation -->
+<mapper namespace="org.example.UserMapper">
+
+    <select id="vulnLike" parameterType="String" resultType="User">
+        <!-- ruleid: sdl-sqli-mybatis-xml-interpolation -->
+        select * from users where username like '%${_parameter}%'
+    </select>
+
+    <select id="vulnOrderBy" parameterType="String" resultType="User">
+        select * from users
+        <!-- ruleid: sdl-sqli-mybatis-xml-interpolation -->
+        order by ${order} asc
+    </select>
+
+    <select id="safeParam" resultType="User">
+        <!-- ok: sdl-sqli-mybatis-xml-interpolation -->
+        select * from users where id = #{id}
+    </select>
+
+</mapper>

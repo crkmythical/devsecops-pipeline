@@ -1,0 +1,901 @@
+# ⚠️ AUTO-GENERATED — 请勿手工编辑
+# 由 scripts/extract-semgrep-rules.ts 生成：官方提取规则 + sdl-custom.yml 合并
+#
+# 单文件设计原因：runner 机器离线，扫描时只加载本仓库内这一个 --config，零联网零拼接
+# 修改规则：编辑 templates/rules/sdl-custom.yml（源），然后在联网机执行 bun run extract-rules 重新生成
+#
+# 范围: java/ts/js/python/go × (RCE CWE-78 / SQLi CWE-89 / 硬编码凭证 CWE-798)
+# License: 官方规则属 Semgrep Rules License v1.0 — 仅限公司内部使用，禁止商业转售
+# 规则总数: 17（自定义 9 + 官方提取 8，扫描 742 个官方文件）
+rules:
+  - id: sdl-secret-hardcoded-credential
+    message: "[SDL] 检测到硬编码密钥/凭证（Critical）。该字符串具有明确的密钥格式特征， 几乎不可能是误报。请立即吊销该密钥并改用环境变量
+      / 配置中心 / Secrets Manager。"
+    severity: ERROR
+    languages:
+      - generic
+    options:
+      generic_ellipsis_max_span: 0
+    patterns:
+      - pattern-either:
+          - pattern-regex: -----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE
+              KEY-----[\s\S]{0,40}MI[IG][0-9A-Za-z+/=\s]{20,}
+          - pattern-regex: ^-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----\s*$
+          - pattern-regex: \b(AKIA|ASIA)[0-9A-Z]{16}\b
+          - pattern-regex: \b(ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{36}\b
+          - pattern-regex: \bgithub_pat_[0-9A-Za-z_]{82}\b
+          - pattern-regex: \bglpat-[0-9A-Za-z_-]{20}\b
+          - pattern-regex: \bxox[baprs]-[0-9A-Za-z-]{10,48}\b
+          - pattern-regex: https://hooks\.slack\.com/services/T[0-9A-Za-z_]+/B[0-9A-Za-z_]+/[0-9A-Za-z_]+
+          - pattern-regex: \bAIza[0-9A-Za-z_-]{35}\b
+          - pattern-regex: \b(sk|rk)_live_[0-9A-Za-z]{24,}\b
+          - pattern-regex: \bnpm_[0-9A-Za-z]{36}\b
+          - pattern-regex: \bLTAI[0-9A-Za-z]{12,20}\b
+          - pattern-regex: \bssh-rsa AAAA[0-9A-Za-z+/]{100,}
+      - pattern-not-regex: AKIAIOSFODNN7EXAMPLE
+      - pattern-not-regex: (?i)(EXAMPLE|SAMPLE|FAKE|DUMMY|PLACEHOLDER|YOUR[_-]?|CHANGE[_-]?ME|REDACTED)
+      - pattern-not-regex: (?i)[_-]?(0{16,}|x{16,}|a{16,}|f{16,}|9{16,})
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      sdl_zero_fp: true
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+  - id: sdl-secret-config-hardcoded-password
+    message: "[SDL] 生产配置文件中检测到硬编码密码/密钥（High）。
+      请改用环境变量引用（${...}）、配置中心、或加密存储，不要在生产配置里写明文密码。"
+    severity: WARNING
+    languages:
+      - generic
+    paths:
+      include:
+        - "**/application-prod*"
+        - "**/application-online*"
+        - "**/application-production*"
+        - "**/.env.prod*"
+        - "**/.env.production*"
+        - "**/prod.env"
+    patterns:
+      - pattern-regex: (?i)(password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|access[_-]?secret)\s*[:=]\s*['"]?([A-Za-z0-9@#$%^&*!_+\-./]{6,})
+      - pattern-not-regex: \$\{
+      - pattern-not-regex: \{cipher\}
+      - pattern-not-regex: (?i)(changeme|placeholder|your[_-]?|example|xxxxxx|000000|\*\*\*|CHANGE_ME|TODO|FIXME)
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: High
+  - id: sdl-sqli-java-tainted-critical
+    message: "[SDL] 用户输入流入手工拼接的 SQL 语句，存在 SQL 注入风险（Critical）。 使用 PreparedStatement /
+      ORM 参数绑定，禁止字符串拼接 SQL。"
+    severity: ERROR
+    mode: taint
+    languages:
+      - java
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command
+        ('SQL Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/Top10/A03_2021-Injection
+    pattern-sources:
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getParameter(...)
+      - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).getParameter(...)
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getHeader(...)
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getQueryString(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.execute($SQL, ...)
+              - pattern: $STMT.executeQuery($SQL, ...)
+              - pattern: $STMT.executeUpdate($SQL, ...)
+              - pattern: $STMT.executeLargeUpdate($SQL, ...)
+          - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern: $CONN.prepareStatement(...)
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+  - id: sdl-sqli-spring-param-tainted-critical
+    message: "[SDL] Spring 控制器入参流入手工拼接 SQL，存在 SQL 注入（Critical）。 使用 PreparedStatement
+      / MyBatis #{} 占位符，禁止字符串拼接 SQL。"
+    severity: ERROR
+    mode: taint
+    languages:
+      - java
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command
+        ('SQL Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., @$ANN $TYPE $SOURCE, ...) { ... }
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., $TYPE $SOURCE, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAPPING
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|CharSequence|Object)$
+          - focus-metavariable: $SOURCE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.execute($SQL, ...)
+              - pattern: $STMT.executeQuery($SQL, ...)
+              - pattern: $STMT.executeUpdate($SQL, ...)
+              - pattern: $CON.prepareStatement($SQL, ...)
+          - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern: org.joychou.security.SecurityUtil.sqlFilter(...)
+      - pattern: Integer.parseInt(...)
+  - id: sdl-sqli-go-tainted-critical
+    message: '[SDL] 用户输入流入手工拼接的 SQL 语句，存在 SQL 注入风险（Critical）。 使用参数化查询 db.Query("...
+      WHERE id = ?", id) 或 ORM 绑定。'
+    severity: ERROR
+    mode: taint
+    languages:
+      - go
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command
+        ('SQL Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: "($REQ : *http.Request).$M"
+              - pattern: "($REQ : http.Request).$M"
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Body|Form|FormValue|PostForm|PostFormValue|URL|Cookie|Header|Referer|RequestURI|UserAgent)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.Query($SQL, ...)
+              - pattern: $DB.QueryRow($SQL, ...)
+              - pattern: $DB.QueryContext($CTX, $SQL, ...)
+              - pattern: $DB.Exec($SQL, ...)
+              - pattern: $DB.ExecContext($CTX, $SQL, ...)
+          - focus-metavariable: $SQL
+          - pattern-not: $DB.$ANY("...", ...)
+    pattern-sanitizers:
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+  - id: sdl-sqli-mybatis-xml-interpolation
+    message: "[SDL] MyBatis mapper 在 SQL 条件/排序子句中使用 ${} 字符串插值，存在 SQL 注入（Critical）。
+      改用 #{} 参数化占位符；order by 等无法用 #{} 的场景需用白名单校验列名。"
+    severity: ERROR
+    languages:
+      - generic
+    paths:
+      include:
+        - "*Mapper.xml"
+        - "*mapper/*.xml"
+        - "*mybatis*.xml"
+    pattern-either:
+      - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
+      - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
+      - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
+      - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command
+        ('SQL Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      technology:
+        - mybatis
+      references:
+        - https://mybatis.org/mybatis-3/sqlmap-xml.html
+  - id: sdl-rce-spring-param-tainted-critical
+    message: "[SDL] Spring 控制器入参流入命令执行（Runtime.exec / ProcessBuilder），存在
+      RCE（Critical）。 对外部命令使用固定程序 + 参数白名单，禁止把请求参数拼进 shell 命令。"
+    severity: ERROR
+    mode: taint
+    languages:
+      - java
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command
+        ('OS Command Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/Top10/A03_2021-Injection
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., @$ANN $TYPE $SOURCE, ...) { ... }
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., $TYPE $SOURCE, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAPPING
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|CharSequence|Object)$
+          - focus-metavariable: $SOURCE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.exec($CMD, ...)
+              - pattern: new ProcessBuilder($CMD, ...)
+              - pattern: new ProcessBuilder(new String[]{..., $CMD, ...}, ...)
+              - pattern: $PB.command($CMD, ...)
+          - focus-metavariable: $CMD
+    pattern-sanitizers:
+      - pattern: org.joychou.security.SecurityUtil.cmdFilter(...)
+  - id: sdl-rce-go-exec-tainted-critical
+    message: '[SDL] 用户输入流入 os/exec 命令执行，存在命令注入 / RCE 风险（Critical）。 使用固定命令 +
+      参数白名单，不要经过 shell（不要 exec.Command("sh","-c", userInput)）。'
+    severity: ERROR
+    mode: taint
+    languages:
+      - go
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command
+        ('OS Command Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/www-community/attacks/Command_Injection
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: "($REQ : *http.Request).$M"
+              - pattern: "($REQ : http.Request).$M"
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Body|Form|FormValue|PostForm|PostFormValue|URL|Cookie|Header|Referer|RequestURI|UserAgent)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($CMD, ...)
+              - pattern: exec.CommandContext($CTX, $CMD, ...)
+          - focus-metavariable: $CMD
+  - id: sdl-rce-java-shell-wrap-critical
+    message: "[SDL] 通过 shell（sh -c / cmd /c）执行包含变量的命令，存在命令注入 / RCE（Critical）。 不要用
+      shell 包裹拼接命令；直接 exec 固定程序并以数组传参。"
+    severity: ERROR
+    languages:
+      - java
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command
+        ('OS Command Injection')"
+      owasp:
+        - A03:2021 - Injection
+      category: security
+      subcategory:
+        - vuln
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      sdl_severity: Critical
+    patterns:
+      - pattern-either:
+          - pattern: $R.exec(new String[]{"=~/^(/bin/)?(sh|bash|ksh|zsh)$/", "-c", $ARG,
+              ...}, ...)
+          - pattern: $R.exec(new String[]{"cmd", "/c", $ARG, ...}, ...)
+      - pattern-not: $R.exec(new String[]{"...", "...", "..."}, ...)
+  - id: sdl-ext-express-sequelize-injection
+    message: Detected a sequelize statement that is tainted by user-input. This
+      could lead to SQL injection if the variable is user-controlled and is not
+      properly sanitized. In order to prevent SQL injection, it is recommended
+      to use parameterized queries or prepared statements.
+    options:
+      interfile: true
+    metadata:
+      interfile: true
+      references:
+        - https://sequelize.org/docs/v6/core-concepts/raw-queries/#replacements
+      category: security
+      technology:
+        - express
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL
+          Command ('SQL Injection')"
+      owasp:
+        - A01:2017 - Injection
+        - A03:2021 - Injection
+        - A05:2025 - Injection
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: HIGH
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: javascript/sequelize/security/audit/sequelize-injection-express.yaml
+      license: Semgrep Rules License v1.0
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: function ... ($REQ, $RES) {...}
+              - pattern-inside: function ... ($REQ, $RES, $NEXT) {...}
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: $APP.$METHOD(..., function $FUNC($REQ, $RES) {...})
+                      - pattern-inside: $APP.$METHOD(..., function $FUNC($REQ, $RES, $NEXT) {...})
+                  - metavariable-regex:
+                      metavariable: $METHOD
+                      regex: ^(get|post|put|head|delete|options)$
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.cookies
+              - pattern: $REQ.headers
+              - pattern: $REQ.files.$ANYTHING.data.toString('utf8')
+              - pattern: $REQ.files.$ANYTHING['data'].toString('utf8')
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  ({ $REQ }: Request,$RES: Response, $NEXT: NextFunction) =>
+                  {...}
+              - pattern-inside: |
+                  ({ $REQ }: Request,$RES: Response) => {...}
+          - focus-metavariable: $REQ
+          - pattern-either:
+              - pattern: params
+              - pattern: query
+              - pattern: cookies
+              - pattern: headers
+              - pattern: body
+              - pattern: files.$ANYTHING.data.toString('utf8')
+              - pattern: files.$ANYTHING['data'].toString('utf8')
+    pattern-sinks:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: sequelize.query($QUERY,...)
+                  - pattern: $DB.sequelize.query($QUERY,...)
+              - focus-metavariable: $QUERY
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: parseInt(...)
+          - pattern: $FUNC. ... .hash(...)
+  - id: sdl-ext-express-session-hardcoded-secret
+    message: A hard-coded credential was detected. It is not recommended to store
+      credentials in source-code, as this risks secrets being leaked and used by
+      either an internal or external malicious adversary. It is recommended to
+      use environment variables to securely provide credentials or retrieve
+      credentials from a secure vault or HSM (Hardware Security Module).
+    options:
+      interfile: true
+    metadata:
+      interfile: true
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+        - A07:2025 - Authentication Failures
+      category: security
+      technology:
+        - express
+        - secrets
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: HIGH
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: javascript/express/security/audit/express-session-hardcoded-secret.yaml
+      license: Semgrep Rules License v1.0
+    languages:
+      - javascript
+      - typescript
+    severity: WARNING
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $SESSION = require('express-session');
+              ...
+          - pattern-inside: |
+              import $SESSION from 'express-session'
+              ...
+          - pattern-inside: |
+              import {..., $SESSION, ...} from 'express-session'
+              ...
+          - pattern-inside: |
+              import * as $SESSION from 'express-session'
+              ...
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $APP.use($SESSION({...}))
+              - pattern: |
+                  $SECRET = $VALUE
+                  ...
+                  $APP.use($SESSION($SECRET))
+          - pattern: |
+              secret: '$Y'
+  - id: sdl-ext-gorm-dangerous-method-usage
+    message: Detected usage of dangerous method $METHOD which does not escape inputs
+      (see link in references). If the argument is user-controlled, this can
+      lead to SQL injection. When using $METHOD function, do not trust
+      user-submitted data and only allow approved list of input (possibly, use
+      an allowlist approach).
+    severity: WARNING
+    languages:
+      - go
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  ($REQUEST : http.Request).$ANYTHING
+              - pattern: |
+                  ($REQUEST : *http.Request).$ANYTHING
+          - metavariable-regex:
+              metavariable: $ANYTHING
+              regex: ^(BasicAuth|Body|Cookie|Cookies|Form|FormValue|GetBody|Host|MultipartReader|ParseForm|ParseMultipartForm|PostForm|PostFormValue|Referer|RequestURI|Trailer|TransferEncoding|UserAgent|URL)$
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              import ("gorm.io/gorm")
+              ...
+          - patterns:
+              - pattern-inside: |
+                  func $VAL(..., $GORM *gorm.DB,... ) {
+                    ...
+                  }
+              - pattern-either:
+                  - pattern: |
+                      $GORM. ... .$METHOD($VALUE)
+                  - pattern: |
+                      $DB := $GORM. ... .$ANYTHING(...)
+                      ...
+                      $DB. ... .$METHOD($VALUE)
+          - focus-metavariable: $VALUE
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(Order|Exec|Raw|Group|Having|Distinct|Select|Pluck)$
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: strconv.Atoi(...)
+          - pattern: |
+              ($X: bool)
+    options:
+      interfile: true
+    metadata:
+      category: security
+      technology:
+        - gorm
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL
+          Command ('SQL Injection')"
+      owasp:
+        - A01:2017 - Injection
+        - A03:2021 - Injection
+        - A05:2025 - Injection
+      references:
+        - https://gorm.io/docs/security.html#SQL-injection-Methods
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+      confidence: HIGH
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: MEDIUM
+      interfile: true
+      sdl_source: semgrep-official
+      sdl_source_path: go/gorm/security/audit/gorm-dangerous-methods-usage.yaml
+      license: Semgrep Rules License v1.0
+  - id: sdl-ext-hardcoded-jwt-secret
+    message: A hard-coded credential was detected. It is not recommended to store
+      credentials in source-code, as this risks secrets being leaked and used by
+      either an internal or external malicious adversary. It is recommended to
+      use environment variables to securely provide credentials or retrieve
+      credentials from a secure vault or HSM (Hardware Security Module).
+    metadata:
+      interfile: true
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+        - A07:2025 - Authentication Failures
+      asvs:
+        section: "V3: Session Management Verification Requirements"
+        control_id: 3.5.2 Static API keys or secret
+        control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x12-V3-Session-management.md#v35-token-based-session-management
+        version: "4"
+      category: security
+      technology:
+        - jose
+        - jwt
+        - secrets
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: MEDIUM
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: javascript/jose/security/jwt-hardcode.yaml
+      license: Semgrep Rules License v1.0
+    languages:
+      - javascript
+      - typescript
+    severity: WARNING
+    patterns:
+      - pattern-inside: |
+          $JOSE = require("jose");
+          ...
+      - pattern-either:
+          - pattern-inside: |
+              var {JWT} = $JOSE;
+              ...
+          - pattern-inside: |
+              var {JWK, JWT} = $JOSE;
+              ...
+          - pattern-inside: |
+              const {JWT} = $JOSE;
+              ...
+          - pattern-inside: |
+              const {JWK, JWT} = $JOSE;
+              ...
+          - pattern-inside: |
+              let {JWT} = $JOSE;
+              ...
+          - pattern-inside: |
+              let {JWK, JWT} = $JOSE;
+              ...
+      - pattern-either:
+          - pattern: |
+              JWT.verify($P, "...", ...);
+          - pattern: |
+              JWT.sign($P, "...", ...);
+          - pattern: |
+              JWT.verify($P, JWK.asKey("..."), ...);     
+          - pattern: |
+              $JWT.sign($P, JWK.asKey("..."), ...);
+    options:
+      symbolic_propagation: true
+      interfile: true
+  - id: sdl-ext-hardcoded-passport-secret
+    message: A hard-coded credential was detected. It is not recommended to store
+      credentials in source-code, as this risks secrets being leaked and used by
+      either an internal or external malicious adversary. It is recommended to
+      use environment variables to securely provide credentials or retrieve
+      credentials from a secure vault or HSM (Hardware Security Module).
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+        - A07:2025 - Authentication Failures
+      asvs:
+        section: "V3: Session Management Verification Requirements"
+        control_id: 3.5.2 Static API keys or secret
+        control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x12-V3-Session-management.md#v35-token-based-session-management
+        version: "4"
+      category: security
+      technology:
+        - jwt
+        - nodejs
+        - secrets
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: MEDIUM
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: javascript/passport-jwt/security/passport-hardcode.yaml
+      license: Semgrep Rules License v1.0
+    languages:
+      - javascript
+      - typescript
+    severity: WARNING
+    mode: taint
+    pattern-sources:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: |
+                  {..., clientSecret: "...", ...}
+              - pattern: |
+                  {..., secretOrKey: "...", ...}
+              - pattern: |
+                  {..., consumerSecret: "...", ...}
+              - patterns:
+                  - pattern-inside: |
+                      $OBJ = {}
+                      ...
+                  - pattern-either:
+                      - pattern: |
+                          $OBJ.clientSecret = "..."
+                      - pattern: |
+                          $OBJ.secretOrKey = "..."
+                      - pattern: |
+                          $OBJ.consumerSecret = "..."
+                  - pattern: $OBJ
+              - patterns:
+                  - pattern-inside: |
+                      $SECRET = '...'
+                      ...
+                  - pattern-either:
+                      - pattern: |
+                          {..., clientSecret: $SECRET, ...}
+                      - pattern: |
+                          {..., secretOrKey: $SECRET, ...}
+                      - pattern: |
+                          {..., consumerSecret: $SECRET, ...}
+              - patterns:
+                  - pattern-inside: |
+                      $SECRET = '...'
+                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $VALUE = {..., clientSecret: $SECRET, ...}
+                          ...
+                      - pattern-inside: |
+                          $VALUE = {..., secretOrKey: $SECRET, ...}
+                          ...
+                      - pattern-inside: |
+                          $VALUE = {..., consumerSecret: $SECRET, ...}
+                          ...
+                  - pattern: $VALUE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $F = require("$I").Strategy
+                  ...
+              - pattern-inside: |
+                  $F = require("$I")
+                  ...
+              - pattern-inside: |
+                  import { $STRAT as $F } from '$I'
+                  ...
+              - pattern-inside: |
+                  import $F from '$I'
+                  ...
+          - metavariable-regex:
+              metavariable: $I
+              regex: (passport-.*)
+          - pattern-inside: |
+              new $F($VALUE,...)
+          - focus-metavariable: $VALUE
+  - id: sdl-ext-java-jwt-hardcoded-secret
+    message: A hard-coded credential was detected. It is not recommended to store
+      credentials in source-code, as this risks secrets being leaked and used by
+      either an internal or external malicious adversary. It is recommended to
+      use environment variables to securely provide credentials or retrieve
+      credentials from a secure vault or HSM (Hardware Security Module).
+    metadata:
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+      owasp:
+        - A07:2021 - Identification and Authentication Failures
+        - A07:2025 - Authentication Failures
+      technology:
+        - java
+        - secrets
+        - jwt
+      category: security
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: LOW
+      impact: MEDIUM
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: java/java-jwt/security/jwt-hardcode.yaml
+      license: Semgrep Rules License v1.0
+    languages:
+      - java
+    severity: WARNING
+    patterns:
+      - pattern-either:
+          - pattern: |
+              (Algorithm $ALG) = $ALGO.$HMAC("$Y");
+          - pattern: |
+              $SECRET = "$Y";
+              ...
+              (Algorithm $ALG) = $ALGO.$HMAC($SECRET);
+          - pattern: |
+              class $CLASS {
+                ...
+                $TYPE $SECRET = "$Y";
+                ...
+                $RETURNTYPE $FUNC (...) {
+                  ...
+                  (Algorithm $ALG) = $ALGO.$HMAC($SECRET);
+                  ...
+                }
+                ...
+              }
+      - focus-metavariable: $Y
+      - metavariable-regex:
+          metavariable: $HMAC
+          regex: (HMAC384|HMAC256|HMAC512)
+  - id: sdl-ext-jwt-python-hardcoded-secret
+    message: "Hardcoded JWT secret or private key is used. This is a Insufficiently
+      Protected Credentials weakness:
+      https://cwe.mitre.org/data/definitions/522.html Consider using an
+      appropriate security mechanism to protect the credentials (e.g. keeping
+      secrets in environment variables)"
+    metadata:
+      cwe:
+        - "CWE-522: Insufficiently Protected Credentials"
+      owasp:
+        - A02:2017 - Broken Authentication
+        - A04:2021 - Insecure Design
+        - A06:2025 - Insecure Design
+      references:
+        - https://semgrep.dev/blog/2020/hardcoded-secrets-unverified-tokens-and-other-common-jwt-mistakes/
+      category: security
+      technology:
+        - jwt
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: HIGH
+      impact: MEDIUM
+      confidence: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: python/jwt/security/jwt-hardcode.yaml
+      license: Semgrep Rules License v1.0
+    patterns:
+      - pattern: |
+          jwt.encode($_, "...", ...)
+    languages:
+      - python
+    severity: ERROR
+  - id: sdl-ext-subprocess-injection
+    languages:
+      - python
+    mode: taint
+    options:
+      symbolic_propagation: true
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              def $FUNC(..., $REQUEST, ...):
+                ...
+          - focus-metavariable: $REQUEST
+          - metavariable-pattern:
+              metavariable: $REQUEST
+              patterns:
+                - pattern: request
+                - pattern-not-inside: request.build_absolute_uri
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: subprocess.$FUNC(...)
+                  - pattern-not: subprocess.$FUNC("...", ...)
+                  - pattern-not: subprocess.$FUNC(["...", ...], ...)
+                  - pattern-not-inside: |
+                      $CMD = ["...", ...]
+                      ...
+                      subprocess.$FUNC($CMD, ...)
+              - patterns:
+                  - pattern: subprocess.$FUNC(["$SHELL", "-c", ...], ...)
+                  - metavariable-regex:
+                      metavariable: $SHELL
+                      regex: ^(sh|bash|ksh|csh|tcsh|zsh)$
+              - patterns:
+                  - pattern: subprocess.$FUNC(["$INTERPRETER", ...], ...)
+                  - metavariable-regex:
+                      metavariable: $INTERPRETER
+                      regex: ^(python|python\d)$
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $DICT[$KEY]
+          - focus-metavariable: $KEY
+    severity: ERROR
+    message: Detected user input entering a `subprocess` call unsafely. This could
+      result in a command injection vulnerability. An attacker could use this
+      vulnerability to execute arbitrary commands on the host, which allows them
+      to download malware, scan sensitive data, or run any command they wish on
+      the server. Do not let users choose the command to run. In general, prefer
+      to use Python API versions of system commands. If you must use subprocess,
+      use a dictionary to allowlist a set of commands.
+    metadata:
+      category: security
+      technology:
+        - flask
+      owasp:
+        - A01:2017 - Injection
+        - A03:2021 - Injection
+        - A05:2025 - Injection
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS
+          Command ('OS Command Injection')"
+      references:
+        - https://semgrep.dev/docs/cheat-sheets/python-command-injection/
+      confidence: HIGH
+      cwe2022-top25: true
+      cwe2021-top25: true
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      sdl_source: semgrep-official
+      sdl_source_path: python/django/security/injection/command/subprocess-injection.yaml
+      license: Semgrep Rules License v1.0

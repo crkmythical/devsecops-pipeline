@@ -1,0 +1,380 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SDL 自定义规则（人工维护的「源」文件）
+#
+# 设计原则：零误报（只报 100% 可确定的真实漏洞，宁可漏报不可误报）。
+# 因为本规则用于 CI 门禁 / fail pipeline，任何误报都会拦住正常 MR、惹恼研发。
+#
+# 检测范围：硬编码密钥 / SQL 注入 / RCE。
+#   - 硬编码密钥：generic 模式，覆盖「所有文件」（含 .yml/.properties/.txt 等普通文件），
+#                 不区分语言。只匹配「存在即铁证」的唯一格式指纹（私钥块、云厂商 token），
+#                 这类是真·零误报。
+#   - SQL 注入 / RCE：本质是「不可信数据流入危险 sink」，需污点分析，无法用 generic
+#                 正则做到数学零误报。这里保留 taint + sanitizer 的「最高精度子集」，
+#                 残余误报极低；source/sink 是语言相关语法，故按 java/go 拆分。
+#
+# 合并：本文件由 scripts/extract-semgrep-rules.ts 与官方提取规则合并为 sdl-semgrep-rules.yml
+#       （单文件，runner 离线加载）。改规则改这里，然后在联网机 `bun run extract-rules`。
+# 命名：sdl-* 前缀（gateway normalizeSemgrep 依赖此前缀做 rule_id 归一化）。
+# 测试：tests/ 下有 ruleid/ok 标注夹具，`bun run test-rules` 回归。
+# ─────────────────────────────────────────────────────────────────────────────
+rules:
+  # ════════════════════════════════════════════════════════════════════════════
+  # 硬编码密钥 —— generic 模式，全文件、全语言、零误报
+  # 只匹配有唯一格式特征的密钥（与 gitleaks/trufflehog 同源指纹），存在即铁证。
+  # 不做「变量名叫 password 就报」这种猜测式匹配（那必然误报）。
+  # ════════════════════════════════════════════════════════════════════════════
+  - id: sdl-secret-hardcoded-credential
+    message: >-
+      [SDL] 检测到硬编码密钥/凭证（Critical）。该字符串具有明确的密钥格式特征，
+      几乎不可能是误报。请立即吊销该密钥并改用环境变量 / 配置中心 / Secrets Manager。
+    severity: ERROR
+    languages: [generic]
+    options:
+      # generic 模式逐行匹配，对长行做截断保护
+      generic_ellipsis_max_span: 0
+    patterns:
+      - pattern-either:
+          # ── 私钥块（PEM）── 两种形态：
+          # 形态1: 单行（SQL INSERT/PHP 拼接）—— 头+体在同一行，精确匹配
+          - pattern-regex: -----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----[\s\S]{0,40}MI[IG][0-9A-Za-z+/=\s]{20,}
+          # 形态2: 多行标准 PEM 文件 —— 仅匹配头行（体在下一行，generic 逐行无法跨行）
+          - pattern-regex: ^-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----\s*$
+          # ── AWS Access Key ID ──
+          - pattern-regex: \b(AKIA|ASIA)[0-9A-Z]{16}\b
+          # ── GitHub token ── PAT / OAuth / server / user / refresh
+          - pattern-regex: \b(ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{36}\b
+          # ── GitHub fine-grained PAT ──
+          - pattern-regex: \bgithub_pat_[0-9A-Za-z_]{82}\b
+          # ── GitLab Personal Access Token ──
+          - pattern-regex: \bglpat-[0-9A-Za-z_-]{20}\b
+          # ── Slack token ──
+          - pattern-regex: \bxox[baprs]-[0-9A-Za-z-]{10,48}\b
+          # ── Slack webhook ──
+          - pattern-regex: https://hooks\.slack\.com/services/T[0-9A-Za-z_]+/B[0-9A-Za-z_]+/[0-9A-Za-z_]+
+          # ── Google API Key ──
+          - pattern-regex: \bAIza[0-9A-Za-z_-]{35}\b
+          # ── Stripe live secret / restricted key ──
+          - pattern-regex: \b(sk|rk)_live_[0-9A-Za-z]{24,}\b
+          # ── npm token ──
+          - pattern-regex: \bnpm_[0-9A-Za-z]{36}\b
+          # ── 阿里云 AccessKey ──
+          - pattern-regex: \bLTAI[0-9A-Za-z]{12,20}\b
+          # ── 私有 RSA/SSH 公认前缀（OpenSSH 私钥体）──
+          - pattern-regex: \bssh-rsa AAAA[0-9A-Za-z+/]{100,}
+      # ── 误报抑制（零误报核心）：排除占位符 / 示例 / 低熵字符串 ──
+      # 排除 AWS 官方示例 key
+      - pattern-not-regex: AKIAIOSFODNN7EXAMPLE
+      # 排除含明显占位语义的 token（EXAMPLE/SAMPLE/FAKE/DUMMY/TEST/PLACEHOLDER/XXXX/YOUR_）
+      - pattern-not-regex: (?i)(EXAMPLE|SAMPLE|FAKE|DUMMY|PLACEHOLDER|YOUR[_-]?|CHANGE[_-]?ME|REDACTED)
+      # 排除全同字符的占位体（如 ghp_0000…000、AAAA…、xxxx…），真密钥不会是单字符重复
+      - pattern-not-regex: (?i)[_-]?(0{16,}|x{16,}|a{16,}|f{16,}|9{16,})
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      sdl_zero_fp: true
+      references:
+        - https://cwe.mitre.org/data/definitions/798.html
+
+  # ── 硬编码密码 —— 生产配置文件中的明文密码（键名匹配，限定生产文件）──────────
+  # 与上面的格式指纹规则互补：格式指纹覆盖全文件的 AWS/GitHub/PEM 等；
+  # 本规则覆盖生产配置里「无格式指纹的普通字符串密码」（如 spring.datasource.password=xxx）。
+  - id: sdl-secret-config-hardcoded-password
+    message: >-
+      [SDL] 生产配置文件中检测到硬编码密码/密钥（High）。
+      请改用环境变量引用（${...}）、配置中心、或加密存储，不要在生产配置里写明文密码。
+    severity: WARNING
+    languages: [generic]
+    paths:
+      include:
+        - "**/application-prod*"
+        - "**/application-online*"
+        - "**/application-production*"
+        - "**/.env.prod*"
+        - "**/.env.production*"
+        - "**/prod.env"
+    patterns:
+      - pattern-regex: (?i)(password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|access[_-]?secret)\s*[:=]\s*['"]?([A-Za-z0-9@#$%^&*!_+\-./]{6,})
+      - pattern-not-regex: \$\{
+      - pattern-not-regex: \{cipher\}
+      - pattern-not-regex: (?i)(changeme|placeholder|your[_-]?|example|xxxxxx|000000|\*\*\*|CHANGE_ME|TODO|FIXME)
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: High
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # SQL 注入 —— taint 高精度（source=用户输入，sink=拼接执行，有 sanitizer 排除）
+  # ════════════════════════════════════════════════════════════════════════════
+  # ── SQLi —— Java：HttpServletRequest 入参流入拼接 SQL ───────────────────────
+  - id: sdl-sqli-java-tainted-critical
+    message: >-
+      [SDL] 用户输入流入手工拼接的 SQL 语句，存在 SQL 注入风险（Critical）。
+      使用 PreparedStatement / ORM 参数绑定，禁止字符串拼接 SQL。
+    severity: ERROR
+    mode: taint
+    languages: [java]
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/Top10/A03_2021-Injection
+    pattern-sources:
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getParameter(...)
+      - pattern: (jakarta.servlet.http.HttpServletRequest $REQ).getParameter(...)
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getHeader(...)
+      - pattern: (javax.servlet.http.HttpServletRequest $REQ).getQueryString(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.execute($SQL, ...)
+              - pattern: $STMT.executeQuery($SQL, ...)
+              - pattern: $STMT.executeUpdate($SQL, ...)
+              - pattern: $STMT.executeLargeUpdate($SQL, ...)
+          - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern: $CONN.prepareStatement(...)
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+
+  # ── SQLi —— Spring 控制器入参（含未注解自动绑定参数）流入拼接 SQL ─────────────
+  - id: sdl-sqli-spring-param-tainted-critical
+    message: >-
+      [SDL] Spring 控制器入参流入手工拼接 SQL，存在 SQL 注入（Critical）。
+      使用 PreparedStatement / MyBatis #{} 占位符，禁止字符串拼接 SQL。
+    severity: ERROR
+    mode: taint
+    languages: [java]
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., @$ANN $TYPE $SOURCE, ...) { ... }
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., $TYPE $SOURCE, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAPPING
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|CharSequence|Object)$
+          - focus-metavariable: $SOURCE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.execute($SQL, ...)
+              - pattern: $STMT.executeQuery($SQL, ...)
+              - pattern: $STMT.executeUpdate($SQL, ...)
+              - pattern: $CON.prepareStatement($SQL, ...)
+          - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern: org.joychou.security.SecurityUtil.sqlFilter(...)
+      - pattern: Integer.parseInt(...)
+
+  # ── SQLi —— Go：net/http 入参流入拼接 SQL ────────────────────────────────────
+  - id: sdl-sqli-go-tainted-critical
+    message: >-
+      [SDL] 用户输入流入手工拼接的 SQL 语句，存在 SQL 注入风险（Critical）。
+      使用参数化查询 db.Query("... WHERE id = ?", id) 或 ORM 绑定。
+    severity: ERROR
+    mode: taint
+    languages: [go]
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: "($REQ : *http.Request).$M"
+              - pattern: "($REQ : http.Request).$M"
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Body|Form|FormValue|PostForm|PostFormValue|URL|Cookie|Header|Referer|RequestURI|UserAgent)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.Query($SQL, ...)
+              - pattern: $DB.QueryRow($SQL, ...)
+              - pattern: $DB.QueryContext($CTX, $SQL, ...)
+              - pattern: $DB.Exec($SQL, ...)
+              - pattern: $DB.ExecContext($CTX, $SQL, ...)
+          - focus-metavariable: $SQL
+          - pattern-not: $DB.$ANY("...", ...)
+    pattern-sanitizers:
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+
+  # ── SQLi —— MyBatis mapper XML 中的 ${} 字符串插值（generic）─────────────────
+  # ${} 是字符串直接插值（可注入），#{} 是参数化占位符（安全）。
+  # 收窄：只报 SQL 关键字上下文中的 ${}（WHERE/ORDER BY/GROUP BY/HAVING/LIMIT/条件），
+  # 排除分表名拼接（如 tb_${suffix}、bill_${accountType}）——那些值来自内部配置，弱可利用。
+  - id: sdl-sqli-mybatis-xml-interpolation
+    message: >-
+      [SDL] MyBatis mapper 在 SQL 条件/排序子句中使用 ${} 字符串插值，存在 SQL 注入（Critical）。
+      改用 #{} 参数化占位符；order by 等无法用 #{} 的场景需用白名单校验列名。
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "*Mapper.xml"
+        - "*mapper/*.xml"
+        - "*mybatis*.xml"
+    pattern-either:
+      # WHERE / AND / OR / LIKE 子句中的 ${}
+      - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
+      # ORDER BY / GROUP BY 中的 ${}
+      - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
+      # 直接 ${...condition...} / ${...clause...}（MyBatis Generator 模式）
+      - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
+      # LIMIT / OFFSET 中的 ${}
+      - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      technology: [mybatis]
+      references:
+        - https://mybatis.org/mybatis-3/sqlmap-xml.html
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # RCE / 命令注入 —— taint 高精度
+  # ════════════════════════════════════════════════════════════════════════════
+  # ── RCE —— Spring 控制器入参（含未注解自动绑定）流入命令执行 ──────────────────
+  - id: sdl-rce-spring-param-tainted-critical
+    message: >-
+      [SDL] Spring 控制器入参流入命令执行（Runtime.exec / ProcessBuilder），存在 RCE（Critical）。
+      对外部命令使用固定程序 + 参数白名单，禁止把请求参数拼进 shell 命令。
+    severity: ERROR
+    mode: taint
+    languages: [java]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/Top10/A03_2021-Injection
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., @$ANN $TYPE $SOURCE, ...) { ... }
+              - pattern-inside: |
+                  @$MAPPING(...)
+                  $RET $HANDLER(..., $TYPE $SOURCE, ...) { ... }
+          - metavariable-regex:
+              metavariable: $MAPPING
+              regex: ^(GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)$
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(String|CharSequence|Object)$
+          - focus-metavariable: $SOURCE
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.exec($CMD, ...)
+              - pattern: new ProcessBuilder($CMD, ...)
+              - pattern: new ProcessBuilder(new String[]{..., $CMD, ...}, ...)
+              - pattern: $PB.command($CMD, ...)
+          - focus-metavariable: $CMD
+    pattern-sanitizers:
+      - pattern: org.joychou.security.SecurityUtil.cmdFilter(...)
+
+  # ── RCE —— Go os/exec 命令注入 ───────────────────────────────────────────────
+  - id: sdl-rce-go-exec-tainted-critical
+    message: >-
+      [SDL] 用户输入流入 os/exec 命令执行，存在命令注入 / RCE 风险（Critical）。
+      使用固定命令 + 参数白名单，不要经过 shell（不要 exec.Command("sh","-c", userInput)）。
+    severity: ERROR
+    mode: taint
+    languages: [go]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      sdl_severity: Critical
+      references:
+        - https://owasp.org/www-community/attacks/Command_Injection
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: "($REQ : *http.Request).$M"
+              - pattern: "($REQ : http.Request).$M"
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Body|Form|FormValue|PostForm|PostFormValue|URL|Cookie|Header|Referer|RequestURI|UserAgent)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec.Command($CMD, ...)
+              - pattern: exec.CommandContext($CTX, $CMD, ...)
+          - focus-metavariable: $CMD
+
+  # ── RCE —— Java：shell（sh -c / cmd /c）包裹变量命令 ─────────────────────────
+  - id: sdl-rce-java-shell-wrap-critical
+    message: >-
+      [SDL] 通过 shell（sh -c / cmd /c）执行包含变量的命令，存在命令注入 / RCE（Critical）。
+      不要用 shell 包裹拼接命令；直接 exec 固定程序并以数组传参。
+    severity: ERROR
+    languages: [java]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      sdl_severity: Critical
+    patterns:
+      - pattern-either:
+          - pattern: $R.exec(new String[]{"=~/^(/bin/)?(sh|bash|ksh|zsh)$/", "-c", $ARG, ...}, ...)
+          - pattern: $R.exec(new String[]{"cmd", "/c", $ARG, ...}, ...)
+      - pattern-not: $R.exec(new String[]{"...", "...", "..."}, ...)
