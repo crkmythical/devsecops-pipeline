@@ -3,6 +3,12 @@
   "module": "index.ts",
   "type": "module",
   "private": true,
+  "scripts": {
+    "extract-rules": "bun run scripts/extract-semgrep-rules.ts",
+    "test-rules": "bun run scripts/test-semgrep-rules.ts",
+    "lint-ci": "bun test scripts/lint-ci-yaml.test.ts",
+    "test": "bun test"
+  },
   "devDependencies": {
     "@types/bun": "latest",
     "fast-check": "^4.7.0",
