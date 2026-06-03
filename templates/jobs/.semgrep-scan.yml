@@ -10,7 +10,7 @@ semgrep-sast-scan:
     # clone 内网规则仓库失败必须 fail，不 fallback 空结果。
     - git clone --depth 1 --branch "${SDL_VERSION:-main}" "${SDL_REPO}" /tmp/sdl-rules
     - RULES=/tmp/sdl-rules/templates/rules/sdl-semgrep-rules.yml
-    - test -f "$RULES" || { echo "[SDL] FATAL: 规则文件缺失 $RULES（请在联网机执行 bun run extract-rules 并提交）"; exit 1; }
+    - test -f "$RULES" || { echo "[SDL] FATAL - 规则文件缺失，请在联网机执行 bun run extract-rules 并提交"; exit 1; }
     - |
       set -eo pipefail
       SEMGREP_ARGS="--quiet --json --config $RULES --metrics off --disable-version-check --output sdl_reports/semgrep_raw.json --timeout 300 --timeout-threshold 3 --max-target-bytes 1000000 --max-memory 4096 --exclude '*.min.js' --exclude '*.bundle.js' --exclude 'vendor/'"
