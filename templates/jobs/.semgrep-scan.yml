@@ -5,7 +5,7 @@ semgrep-sast-scan:
     # MR diff 扫描需要目标分支，关闭浅克隆否则 diff 取不到 → 静默扫空
     GIT_DEPTH: "0"
   script:
-    # runner 离线：规则不出网拉取，只用本仓库内 vendored 的单一合并规则文件。
+    # runner 离线: 规则不出网拉取，只用本仓库内 vendored 的单一合并规则文件。
     # 该文件由联网构建机执行 `bun run extract-rules` 生成（官方提取 + sdl-custom 合并）。
     # clone 内网规则仓库失败必须 fail，不 fallback 空结果。
     - git clone --depth 1 --branch "${SDL_VERSION:-main}" "${SDL_REPO}" /tmp/sdl-rules
@@ -15,8 +15,8 @@ semgrep-sast-scan:
       set -eo pipefail
       SEMGREP_ARGS="--quiet --json --config $RULES --metrics off --disable-version-check --output sdl_reports/semgrep_raw.json --timeout 300 --timeout-threshold 3 --max-target-bytes 1000000 --max-memory 4096 --exclude '*.min.js' --exclude '*.bundle.js' --exclude 'vendor/'"
 
-      # 统一的扫描执行器：
-      # 退出码语义：0=无发现 1=有发现（正常，交 gateway gate）；≥2=扫描器错误（必须 fail）。
+      # 统一的扫描执行器:
+      # 退出码语义: 0=无发现 1=有发现（正常，交 gateway gate）；≥2=扫描器错误（必须 fail）。
       run_semgrep() {
         local scan_type="$1"; shift
         echo "[SDL] scan_type=$scan_type"
@@ -34,10 +34,10 @@ semgrep-sast-scan:
       }
 
       if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
-        # ═══ MR 事件：Diff 扫描（只扫变更文件，快速反馈增量漏洞）═══
+        # ═══ MR 事件: Diff 扫描（只扫变更文件，快速反馈增量漏洞）═══
         TARGET_BRANCH="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
         echo "[SDL] MR event — diff scan against $TARGET_BRANCH"
-        # fail-closed：fetch / diff 任一失败都必须 fail，否则取不到目标分支会静默扫空 → 漏扫伪装成通过
+        # fail-closed: fetch / diff 任一失败都必须 fail，否则取不到目标分支会静默扫空 → 漏扫伪装成通过
         if ! git fetch --no-tags origin "$TARGET_BRANCH"; then
           echo "[SDL] FATAL: 无法 fetch 目标分支 origin/$TARGET_BRANCH（拒绝 fail-open）"
           exit 1
@@ -52,7 +52,7 @@ semgrep-sast-scan:
         if [ -n "$TARGETS" ]; then
           COUNT=$(printf '%s\n' "$TARGETS" | wc -l | tr -d ' ')
           echo "[SDL] 变更可扫描文件 $COUNT 个"
-          # 健壮性：避免 xargs 因 ARG_MAX 分批导致 --output 多次覆盖、只剩最后一批（漏扫且静默）。
+          # 健壮性: 避免 xargs 因 ARG_MAX 分批导致 --output 多次覆盖、只剩最后一批（漏扫且静默）。
           ARGLEN=$(printf '%s ' $TARGETS | wc -c | tr -d ' ')
           ARGMAX=$(getconf ARG_MAX 2>/dev/null || echo 131072)
           if [ "$ARGLEN" -gt $((ARGMAX / 2)) ]; then
@@ -67,7 +67,7 @@ semgrep-sast-scan:
           echo '{"scan_type":"diff_empty"}' > sdl_reports/semgrep_meta.json
         fi
       else
-        # ═══ 非 MR 事件：全量扫描（兜底检查存量 + 覆盖率数据源）═══
+        # ═══ 非 MR 事件: 全量扫描（兜底检查存量 + 覆盖率数据源）═══
         echo "[SDL] $CI_PIPELINE_SOURCE — full scan"
         run_semgrep "full" .
       fi
