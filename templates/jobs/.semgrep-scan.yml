@@ -13,13 +13,7 @@ semgrep-sast-scan:
     - test -f "$RULES" || { echo "[SDL] FATAL: 规则文件缺失 $RULES（请在联网机执行 bun run extract-rules 并提交）"; exit 1; }
     - |
       set -eo pipefail
-      SEMGREP_ARGS="--quiet --json --config $RULES --metrics off --disable-version-check \
-        --output sdl_reports/semgrep_raw.json \
-        --timeout 300 \
-        --timeout-threshold 3 \
-        --max-target-bytes 1000000 \
-        --max-memory 4096 \
-        --exclude '*.min.js' --exclude '*.bundle.js' --exclude 'vendor/'"
+      SEMGREP_ARGS="--quiet --json --config $RULES --metrics off --disable-version-check --output sdl_reports/semgrep_raw.json --timeout 300 --timeout-threshold 3 --max-target-bytes 1000000 --max-memory 4096 --exclude '*.min.js' --exclude '*.bundle.js' --exclude 'vendor/'"
 
       # 统一的扫描执行器：
       # 退出码语义：0=无发现 1=有发现（正常，交 gateway gate）；≥2=扫描器错误（必须 fail）。
