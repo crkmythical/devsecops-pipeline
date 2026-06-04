@@ -212,13 +212,15 @@ rules:
     paths:
       include:
         - "*Mapper.xml"
-        - "*mapper/*.xml"
+        - "**/*mapper/*.xml"
         - "*mybatis*.xml"
-    pattern-either:
-      - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
-      - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
-      - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
-      - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+    patterns:
+      - pattern-either:
+          - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
+          - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
+          - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
+          - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+      - pattern-not-regex: \$\{criterion\.condition\}
     metadata:
       cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command
         ('SQL Injection')"

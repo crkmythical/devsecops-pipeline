@@ -250,17 +250,23 @@ rules:
     paths:
       include:
         - "*Mapper.xml"
-        - "*mapper/*.xml"
+        - "**/*mapper/*.xml"
         - "*mybatis*.xml"
-    pattern-either:
-      # WHERE / AND / OR / LIKE 子句中的 ${}
-      - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
-      # ORDER BY / GROUP BY 中的 ${}
-      - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
-      # 直接 ${...condition...} / ${...clause...}（MyBatis Generator 模式）
-      - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
-      # LIMIT / OFFSET 中的 ${}
-      - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+    patterns:
+      - pattern-either:
+          # WHERE / AND / OR / LIKE 子句中的 ${}
+          - pattern-regex: (?i)\b(where|and|or|like)\s+.*\$\{[^}]+\}
+          # ORDER BY / GROUP BY 中的 ${}
+          - pattern-regex: (?i)\b(order|group)\s+by\s+\$\{[^}]+\}
+          # 直接 ${...condition...} / ${...clause...}（动态条件拼接）
+          - pattern-regex: \$\{[^}]*(condition|clause|criteria|orderBy|groupBy|sortBy)[^}]*\}
+          # LIMIT / OFFSET 中的 ${}
+          - pattern-regex: (?i)\b(limit|offset)\s+\$\{[^}]+\}
+      # ── 误报抑制 ──
+      # MyBatis Generator 自动生成的 Example_Where_Clause 中 ${criterion.condition}：
+      # 该值由 Java Example 类 addCriterion("column_name op") 硬编码构造，
+      # 是内部操作符字符串（如 "id ="、"name like"），不接受外部输入，无注入可能。
+      - pattern-not-regex: \$\{criterion\.condition\}
     metadata:
       cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
       owasp: ["A03:2021 - Injection"]
